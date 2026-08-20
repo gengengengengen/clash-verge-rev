@@ -6,9 +6,37 @@
     "searchPlaceholder": "Search host...",
     "totalDownload": "Total Download",
     "totalUpload": "Total Upload",
+    "scopeLabel": "Scope",
+    "coverage": "Coverage",
+    "coverageStart": "Start Date",
+    "coverageEnd": "End Date",
+    "rangeStart": "Range Start",
+    "rangeEnd": "Range End",
+    "singleDate": "Date",
+    "weekPicker": "Week",
+    "monthPicker": "Month",
+    "noDateRange": "No history data",
     "totalHosts": "Destinations",
     "emptyText": "No traffic data yet. Make sure the Clash core is running.",
     "clear": "Clear",
+    "scope": {
+      "total": "Total",
+      "range": "Range",
+      "day": "Daily"
+    },
+    "shortcuts": {
+      "week": "Week",
+      "month": "Month",
+      "custom": "Custom"
+    },
+    "navigator": {
+      "previousWeek": "Previous Week",
+      "currentWeek": "This Week",
+      "nextWeek": "Next Week",
+      "previousMonth": "Previous Month",
+      "currentMonth": "This Month",
+      "nextMonth": "Next Month"
+    },
     "columns": {
       "host": "Host",
       "download": "Download",

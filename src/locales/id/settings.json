@@ -429,6 +429,7 @@
         "update": "Perbarui"
       },
       "messages": {
+        "customizedBuild": "This app is a customized build based on the official version. Please contact the author to sync the latest official release.",
         "portableError": "Versi portabel tidak mendukung pembaruan dalam aplikasi. Harap unduh dan ganti secara manual",
         "breakChangeError": "Versi ini adalah pembaruan besar dan tidak mendukung pembaruan dalam aplikasi. Harap hapus instalasi dan unduh serta instal versi baru secara manual"
       }

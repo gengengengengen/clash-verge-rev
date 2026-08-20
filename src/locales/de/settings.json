@@ -429,6 +429,7 @@
         "update": "Aktualisieren"
       },
       "messages": {
+        "customizedBuild": "This app is a customized build based on the official version. Please contact the author to sync the latest official release.",
         "portableError": "Die portable Version unterstützt keine In-App-Aktualisierung. Bitte laden Sie die Dateien manuell herunter und ersetzen Sie sie.",
         "breakChangeError": "Dies ist eine wichtige Aktualisierung. Die In-App-Aktualisierung wird nicht unterstützt. Bitte deinstallieren Sie die Software und laden Sie die neue Version manuell herunter und installieren Sie sie."
       }

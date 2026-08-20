@@ -52,7 +52,7 @@ const SettingVergeAdvanced = ({ onError: _ }: Props) => {
           'settings.components.verge.advanced.notifications.latestVersion',
         )
       } else {
-        updateRef.current?.open()
+        showNotice.info('settings.modals.update.messages.customizedBuild')
       }
     } catch (err: any) {
       showNotice.error(err)

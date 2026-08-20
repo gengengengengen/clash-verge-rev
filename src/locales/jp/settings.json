@@ -429,6 +429,7 @@
         "update": "更新"
       },
       "messages": {
+        "customizedBuild": "This app is a customized build based on the official version. Please contact the author to sync the latest official release.",
         "portableError": "ポータブル版ではアプリケーション内での更新はサポートされていません。手動でダウンロードして置き換えてください。",
         "breakChangeError": "このバージョンは重大な更新であり、アプリケーション内での更新はサポートされていません。アンインストールしてから手動でダウンロードしてインストールしてください。"
       }

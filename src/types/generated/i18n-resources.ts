@@ -1060,6 +1060,7 @@ export interface TranslationResources {
           }
           messages: {
             breakChangeError: string
+            customizedBuild: string
             portableError: string
           }
           title: string
@@ -1432,11 +1433,39 @@ export interface TranslationResources {
           trafficShare: string
           upload: string
         }
+        coverage: string
+        coverageEnd: string
+        coverageStart: string
         emptyText: string
+        monthPicker: string
+        navigator: {
+          currentMonth: string
+          currentWeek: string
+          nextMonth: string
+          nextWeek: string
+          previousMonth: string
+          previousWeek: string
+        }
+        noDateRange: string
+        rangeEnd: string
+        rangeStart: string
+        scope: {
+          day: string
+          range: string
+          total: string
+        }
+        scopeLabel: string
         searchPlaceholder: string
+        shortcuts: {
+          custom: string
+          month: string
+          week: string
+        }
+        singleDate: string
         totalDownload: string
         totalHosts: string
         totalUpload: string
+        weekPicker: string
       }
       page: {
         title: string

@@ -19,7 +19,9 @@ import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { BaseEmpty, BasePage } from '@/components/base'
+import { TrafficSelectionControls } from '@/components/traffic/traffic-selection-controls'
 import { useDailyTraffic } from '@/hooks/use-daily-traffic'
+import { useTrafficSelection } from '@/hooks/use-traffic-selection'
 import parseTraffic from '@/utils/parse-traffic'
 
 // ── SX constants matching ConnectionTable style ──
@@ -102,10 +104,19 @@ const TrafficShareCell = ({ ratio }: { ratio: number }) => (
 
 const TrafficPage = () => {
   const { t } = useTranslation()
-  const { records, totalDownload, totalUpload, isLoading, clear } =
-    useDailyTraffic()
+  const trafficSelection = useTrafficSelection()
+  const { getStatsBySelection, isLoading, clearBySelection } = useDailyTraffic()
   const [search, setSearch] = useState('')
   const [sorting, setSorting] = useState<SortingState>([])
+
+  const scopedStats = useMemo(
+    () => getStatsBySelection(trafficSelection.selection),
+    [getStatsBySelection, trafficSelection.selection],
+  )
+
+  const { records, totalDownload, totalUpload } = scopedStats
+  const [totalDownloadValue, totalDownloadUnit] = parseTraffic(totalDownload)
+  const [totalUploadValue, totalUploadUnit] = parseTraffic(totalUpload)
 
   const filtered = useMemo(() => {
     if (!search) return records
@@ -134,7 +145,12 @@ const TrafficPage = () => {
         cell: (ctx) => (
           <Typography
             variant="body2"
-            sx={{ fontFamily: 'monospace', fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis' }}
+            sx={{
+              fontFamily: 'monospace',
+              fontSize: 13,
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+            }}
           >
             {ctx.getValue() as string}
           </Typography>
@@ -149,7 +165,11 @@ const TrafficPage = () => {
         meta: { align: 'right' as const },
         cell: (ctx) => {
           const [v, u] = parseTraffic(ctx.getValue() as number)
-          return <span style={{ fontWeight: 500 }}>{v} {u}</span>
+          return (
+            <span style={{ fontWeight: 500 }}>
+              {v} {u}
+            </span>
+          )
         },
       },
       {
@@ -161,7 +181,11 @@ const TrafficPage = () => {
         meta: { align: 'right' as const },
         cell: (ctx) => {
           const [v, u] = parseTraffic(ctx.getValue() as number)
-          return <>{v} {u}</>
+          return (
+            <>
+              {v} {u}
+            </>
+          )
         },
       },
       {
@@ -211,6 +235,9 @@ const TrafficPage = () => {
 
   const headerGroups = table.getHeaderGroups()
   const rows = table.getRowModel().rows
+  const hasMatchedDates = scopedStats.matchedDates.length > 0
+  const rangeCoverageText =
+    trafficSelection.rangeCoverageText ?? t('traffic.components.noDateRange')
 
   if (isLoading) {
     return (
@@ -245,10 +272,13 @@ const TrafficPage = () => {
         </Box>
       }
     >
+      <TrafficSelectionControls controls={trafficSelection} />
+
       {/* ── Summary bar ── */}
       <Box
         sx={{
           display: 'flex',
+          flexWrap: 'wrap',
           gap: 3,
           mb: 2,
           px: 1,
@@ -262,10 +292,7 @@ const TrafficPage = () => {
             color="primary"
             sx={{ fontWeight: 'bold' }}
           >
-            {(() => {
-              const [v, u] = parseTraffic(totalDownload)
-              return `${v} ${u}`
-            })()}
+            {totalDownloadValue} {totalDownloadUnit}
           </Typography>
         </Typography>
         <Typography variant="body2" color="text.secondary">
@@ -275,18 +302,32 @@ const TrafficPage = () => {
             color="secondary"
             sx={{ fontWeight: 'bold' }}
           >
-            {(() => {
-              const [v, u] = parseTraffic(totalUpload)
-              return `${v} ${u}`
-            })()}
+            {totalUploadValue} {totalUploadUnit}
           </Typography>
         </Typography>
+        <Typography variant="body2" color="text.secondary">
+          {t('traffic.components.scopeLabel')}:{' '}
+          <Typography component="span" sx={{ fontWeight: 'bold' }}>
+            {t(`traffic.components.scope.${trafficSelection.scope}`)}
+          </Typography>
+        </Typography>
+        {trafficSelection.scope !== 'total' ? (
+          <Typography variant="body2" color="text.secondary">
+            {t('traffic.components.coverage')}:{' '}
+            <Typography component="span" sx={{ fontWeight: 'bold' }}>
+              {trafficSelection.scope === 'range'
+                ? rangeCoverageText
+                : trafficSelection.selectedDate}
+            </Typography>
+          </Typography>
+        ) : null}
         <Box sx={{ ml: 'auto' }}>
           <Button
             variant="outlined"
             size="small"
             color="error"
-            onClick={clear}
+            onClick={() => clearBySelection(trafficSelection.selection)}
+            disabled={!hasMatchedDates}
           >
             {t('traffic.components.clear')}
           </Button>
@@ -330,9 +371,7 @@ const TrafficPage = () => {
                         SX_CELL_CONTENT,
                         {
                           justifyContent:
-                            meta?.align === 'right'
-                              ? 'flex-end'
-                              : 'flex-start',
+                            meta?.align === 'right' ? 'flex-end' : 'flex-start',
                           cursor: 'pointer',
                         },
                       ]}
@@ -368,9 +407,7 @@ const TrafficPage = () => {
                         flex: `0 0 ${cell.column.getSize()}px`,
                         minWidth: cell.column.columnDef.minSize ?? 60,
                         justifyContent:
-                          meta?.align === 'right'
-                            ? 'flex-end'
-                            : 'flex-start',
+                          meta?.align === 'right' ? 'flex-end' : 'flex-start',
                       },
                     ]}
                   >

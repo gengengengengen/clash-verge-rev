@@ -3,6 +3,7 @@ import { useRef } from 'react'
 
 import { DialogRef } from '@/components/base'
 import { useUpdate } from '@/hooks/use-update'
+import { showNotice } from '@/services/notice-service'
 
 import { UpdateViewer } from '../setting/mods/update-viewer'
 
@@ -27,7 +28,9 @@ export const UpdateButton = (props: Props) => {
         variant="contained"
         size="small"
         className={className}
-        onClick={() => viewerRef.current?.open()}
+        onClick={() =>
+          showNotice.info('settings.modals.update.messages.customizedBuild')
+        }
       >
         New
       </Button>

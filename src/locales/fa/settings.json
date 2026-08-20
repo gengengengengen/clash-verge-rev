@@ -429,6 +429,7 @@
         "update": "به‌روزرسانی"
       },
       "messages": {
+        "customizedBuild": "This app is a customized build based on the official version. Please contact the author to sync the latest official release.",
         "portableError": "نسخه پرتابل از به‌روزرسانی درون برنامه‌ای پشتیبانی نمی‌کند. لطفاً به صورت دستی دانلود و جایگزین کنید",
         "breakChangeError": "این نسخه یک به‌روزرسانی اساسی است و پشتیبانی از به‌روزرسانی درون برنامه را پشتیبانی نمی‌کند. لطفاً پس از حذف، دستی دانلود و نصب کنید."
       }

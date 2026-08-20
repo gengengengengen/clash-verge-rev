@@ -429,6 +429,7 @@
         "update": "Яңарту"
       },
       "messages": {
+        "customizedBuild": "This app is a customized build based on the official version. Please contact the author to sync the latest official release.",
         "portableError": "Портатив версиядә кушымта эчендә яңарту хупланмый, кулдан төшереп алыгыз",
         "breakChangeError": "Бу зур яңарту, ул кушымта эчендә яңартылмый. Борып алып ташлап, яңадан урнаштыру сорала."
       }

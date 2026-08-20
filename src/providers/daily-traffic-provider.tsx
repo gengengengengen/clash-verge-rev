@@ -8,13 +8,23 @@ import {
   DailyHostDisplay,
   DailyHostRecord,
   DailyTrafficContext,
+  DailyTrafficSelection,
+  DailyTrafficStats,
 } from './daily-traffic-context'
 
-interface DailyTrafficData {
-  date: string
+interface DailyTrafficDayData {
   hosts: Record<string, DailyHostRecord>
   totalDownload: number
   totalUpload: number
+}
+
+interface DailyTrafficStore {
+  version: 2
+  days: Record<string, DailyTrafficDayData>
+}
+
+interface LegacyDailyTrafficData extends DailyTrafficDayData {
+  date: string
 }
 
 interface PrevEntry {
@@ -26,11 +36,139 @@ const SAVE_INTERVAL_MS = 5_000
 const GC_INTERVAL = 50
 const LS_KEY = 'daily_traffic_backup'
 
-const getTodayDate = () => {
-  const d = new Date()
-  const mm = String(d.getMonth() + 1).padStart(2, '0')
-  const dd = String(d.getDate()).padStart(2, '0')
-  return `${d.getFullYear()}-${mm}-${dd}`
+const getDateKey = (date = new Date()) => {
+  const mm = String(date.getMonth() + 1).padStart(2, '0')
+  const dd = String(date.getDate()).padStart(2, '0')
+  return `${date.getFullYear()}-${mm}-${dd}`
+}
+
+const buildEmptyDayData = (): DailyTrafficDayData => ({
+  hosts: {},
+  totalDownload: 0,
+  totalUpload: 0,
+})
+
+const isValidDateKey = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value)
+
+const sortDateKeys = (dates: string[]) =>
+  [...dates].sort((a, b) => a.localeCompare(b))
+
+const toHostList = (hosts: Record<string, DailyHostRecord>) =>
+  Object.entries(hosts)
+    .map(([host, rec]) => ({ host, ...rec }))
+    .sort((a, b) => b.download - a.download)
+
+const getOrCreateDayData = (store: DailyTrafficStore, date: string) => {
+  if (!store.days[date]) {
+    store.days[date] = buildEmptyDayData()
+  }
+  return store.days[date]
+}
+
+const normalizeStore = (raw: unknown): DailyTrafficStore => {
+  if (!raw || typeof raw !== 'object') {
+    return { version: 2, days: {} }
+  }
+
+  const maybeStore = raw as Partial<DailyTrafficStore>
+  if (maybeStore.days && typeof maybeStore.days === 'object') {
+    const days = Object.fromEntries(
+      Object.entries(maybeStore.days).filter(([date, value]) => {
+        return isValidDateKey(date) && !!value && typeof value === 'object'
+      }),
+    ) as Record<string, DailyTrafficDayData>
+
+    return {
+      version: 2,
+      days,
+    }
+  }
+
+  const legacy = raw as Partial<LegacyDailyTrafficData>
+  if (legacy.date && isValidDateKey(legacy.date)) {
+    return {
+      version: 2,
+      days: {
+        [legacy.date]: {
+          hosts: legacy.hosts ?? {},
+          totalDownload: legacy.totalDownload ?? 0,
+          totalUpload: legacy.totalUpload ?? 0,
+        },
+      },
+    }
+  }
+
+  return { version: 2, days: {} }
+}
+
+const getSelectionDates = (
+  store: DailyTrafficStore,
+  selection: DailyTrafficSelection,
+) => {
+  const allDates = sortDateKeys(Object.keys(store.days))
+
+  if (selection.scope === 'total') {
+    return allDates
+  }
+
+  if (selection.scope === 'day') {
+    return selection.date && isValidDateKey(selection.date)
+      ? [selection.date]
+      : []
+  }
+
+  if (allDates.length === 0) {
+    return []
+  }
+
+  const fallbackStart = allDates[0]
+  const fallbackEnd = allDates[allDates.length - 1]
+  const rawStart = selection.startDate || fallbackStart
+  const rawEnd = selection.endDate || rawStart || fallbackEnd
+  const start = rawStart <= rawEnd ? rawStart : rawEnd
+  const end = rawStart <= rawEnd ? rawEnd : rawStart
+
+  return allDates.filter((date) => date >= start && date <= end)
+}
+
+const buildStats = (
+  store: DailyTrafficStore,
+  selection: DailyTrafficSelection,
+): DailyTrafficStats => {
+  const matchedDates = getSelectionDates(store, selection)
+  const aggregatedHosts: Record<string, DailyHostRecord> = {}
+  let totalDownload = 0
+  let totalUpload = 0
+
+  for (const date of matchedDates) {
+    const day = store.days[date]
+    if (!day) continue
+
+    totalDownload += day.totalDownload
+    totalUpload += day.totalUpload
+
+    for (const [host, record] of Object.entries(day.hosts)) {
+      const current = aggregatedHosts[host]
+      if (!current) {
+        aggregatedHosts[host] = { ...record }
+        continue
+      }
+
+      current.download += record.download
+      current.upload += record.upload
+      current.connectionCount += record.connectionCount
+      current.lastActive = Math.max(current.lastActive, record.lastActive)
+    }
+  }
+
+  return {
+    records: toHostList(aggregatedHosts),
+    totalDownload,
+    totalUpload,
+    matchedDates,
+    startDate: matchedDates[0] ?? null,
+    endDate: matchedDates[matchedDates.length - 1] ?? null,
+  }
 }
 
 const getHost = (conn: IConnectionsItem): string => {
@@ -48,29 +186,24 @@ export const DailyTrafficProvider = ({
   const [totalDownload, setTotalDownload] = useState(0)
   const [totalUpload, setTotalUpload] = useState(0)
   const [isLoading, setIsLoading] = useState(true)
+  const [availableDates, setAvailableDates] = useState<string[]>([])
 
-  const dataRef = useRef<DailyTrafficData>({
-    date: getTodayDate(),
-    hosts: {},
-    totalDownload: 0,
-    totalUpload: 0,
-  })
+  const dataRef = useRef<DailyTrafficStore>({ version: 2, days: {} })
   const prevMapRef = useRef<Map<string, PrevEntry>>(new Map())
   const snapshotCountRef = useRef(0)
   const saveTimerRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
   const flushToState = useCallback(() => {
-    const d = dataRef.current
-    const hostList = Object.entries(d.hosts)
-      .map(([host, rec]) => ({ host, ...rec }))
-      .sort((a, b) => b.download - a.download)
-    setRecords(hostList)
-    setTotalDownload(d.totalDownload)
-    setTotalUpload(d.totalUpload)
+    const today = getDateKey()
+    const todayData = dataRef.current.days[today] ?? buildEmptyDayData()
+    setRecords(toHostList(todayData.hosts))
+    setTotalDownload(todayData.totalDownload)
+    setTotalUpload(todayData.totalUpload)
+    setAvailableDates(sortDateKeys(Object.keys(dataRef.current.days)).reverse())
   }, [])
 
   const processSnapshot = useCallback((connections: IConnectionsItem[]) => {
-    const data = dataRef.current
+    const dayData = getOrCreateDayData(dataRef.current, getDateKey())
     const prevMap = prevMapRef.current
     snapshotCountRef.current++
 
@@ -85,17 +218,17 @@ export const DailyTrafficProvider = ({
 
         if (deltaDown > 0 || deltaUp > 0) {
           const host = getHost(conn)
-          let rec = data.hosts[host]
+          let rec = dayData.hosts[host]
           if (!rec) {
             rec = { download: 0, upload: 0, lastActive: 0, connectionCount: 0 }
-            data.hosts[host] = rec
+            dayData.hosts[host] = rec
           }
           rec.download += deltaDown
           rec.upload += deltaUp
           rec.connectionCount++
           rec.lastActive = Date.now()
-          data.totalDownload += deltaDown
-          data.totalUpload += deltaUp
+          dayData.totalDownload += deltaDown
+          dayData.totalUpload += deltaUp
         }
       }
       prevMap.set(conn.id, { download: conn.download, upload: conn.upload })
@@ -111,65 +244,31 @@ export const DailyTrafficProvider = ({
     }
   }, [])
 
-  const initOrCheckDate = useCallback(async () => {
-    const today = getTodayDate()
-    const data = dataRef.current
-    let needsFlush = false
-
-    if (data.date !== today) {
-      try {
-        await saveDailyTraffic(JSON.stringify(data))
-      } catch {
-        /* ignore save error */
+  const hydrateFromPersistence = useCallback(async () => {
+    try {
+      const saved = await loadDailyTraffic()
+      if (saved) {
+        dataRef.current = normalizeStore(JSON.parse(saved))
+        return
       }
-      data.date = today
-      data.hosts = {}
-      data.totalDownload = 0
-      data.totalUpload = 0
-      needsFlush = true
+    } catch {
+      // File load failed, try localStorage fallback
     }
 
-    if (Object.keys(data.hosts).length === 0) {
-      try {
-        const saved = await loadDailyTraffic()
-        if (saved) {
-          const parsed = JSON.parse(saved) as DailyTrafficData
-          if (parsed.date === today && parsed.hosts) {
-            data.date = parsed.date
-            data.hosts = parsed.hosts
-            data.totalDownload = parsed.totalDownload || 0
-            data.totalUpload = parsed.totalUpload || 0
-          }
-        }
-      } catch {
-        // File load failed, try localStorage fallback
+    try {
+      const ls = localStorage.getItem(LS_KEY)
+      if (ls) {
+        dataRef.current = normalizeStore(JSON.parse(ls))
+        return
       }
-
-      // Fallback: try localStorage if file was empty/missing
-      if (Object.keys(data.hosts).length === 0) {
-        try {
-          const ls = localStorage.getItem(LS_KEY)
-          if (ls) {
-            const parsed = JSON.parse(ls) as DailyTrafficData
-            if (parsed.date === today && parsed.hosts) {
-              data.date = parsed.date
-              data.hosts = parsed.hosts
-              data.totalDownload = parsed.totalDownload || 0
-              data.totalUpload = parsed.totalUpload || 0
-            }
-          }
-        } catch {
-          // localStorage fallback failed, use empty data
-        }
-      }
+    } catch {
+      // localStorage fallback failed, use empty data
     }
 
-    if (needsFlush || Object.keys(data.hosts).length > 0) {
-      flushToState()
-    }
-  }, [flushToState])
+    dataRef.current = { version: 2, days: {} }
+  }, [])
 
-  const storeToLocalStorage = (data: DailyTrafficData) => {
+  const storeToLocalStorage = (data: DailyTrafficStore) => {
     try {
       localStorage.setItem(LS_KEY, JSON.stringify(data))
     } catch {
@@ -210,7 +309,8 @@ export const DailyTrafficProvider = ({
 
   useEffect(() => {
     const start = async () => {
-      await initOrCheckDate()
+      await hydrateFromPersistence()
+      flushToState()
       setIsLoading(false)
     }
 
@@ -223,18 +323,7 @@ export const DailyTrafficProvider = ({
     window.addEventListener('beforeunload', handleBeforeUnload)
 
     saveTimerRef.current = setInterval(() => {
-      // Cross-day auto detection
-      const today = getTodayDate()
-      if (dataRef.current.date !== today) {
-        persist().then(() => {
-          dataRef.current.date = today
-          dataRef.current.hosts = {}
-          dataRef.current.totalDownload = 0
-          dataRef.current.totalUpload = 0
-        })
-      } else {
-        persist()
-      }
+      persist()
       flushToState()
     }, SAVE_INTERVAL_MS)
 
@@ -246,27 +335,59 @@ export const DailyTrafficProvider = ({
       // Best-effort async save; beforeunload's localStorage is the reliable one
       persist()
     }
-  }, [initOrCheckDate, flushToState, persist])
+  }, [flushToState, hydrateFromPersistence, persist])
 
   const refresh = useCallback(async () => {
-    await initOrCheckDate()
     flushToState()
     refreshSubscription()
-  }, [initOrCheckDate, flushToState, refreshSubscription])
+  }, [flushToState, refreshSubscription])
+
+  const getStatsBySelection = useCallback(
+    (selection: DailyTrafficSelection) => {
+      return buildStats(dataRef.current, selection)
+    },
+    [],
+  )
+
+  const clearBySelection = useCallback(
+    (selection: DailyTrafficSelection) => {
+      const matchedDates = getSelectionDates(dataRef.current, selection)
+      for (const date of matchedDates) {
+        delete dataRef.current.days[date]
+      }
+      flushToState()
+      persist()
+    },
+    [flushToState, persist],
+  )
 
   const clear = useCallback(() => {
-    dataRef.current.hosts = {}
-    dataRef.current.totalDownload = 0
-    dataRef.current.totalUpload = 0
-    prevMapRef.current.clear()
-    snapshotCountRef.current = 0
-    flushToState()
-    persist()
-  }, [flushToState, persist])
+    clearBySelection({ scope: 'day', date: getDateKey() })
+  }, [clearBySelection])
 
   const value = useMemo(
-    () => ({ records, totalDownload, totalUpload, isLoading, refresh, clear }),
-    [records, totalDownload, totalUpload, isLoading, refresh, clear],
+    () => ({
+      records,
+      totalDownload,
+      totalUpload,
+      isLoading,
+      availableDates,
+      getStatsBySelection,
+      clearBySelection,
+      refresh,
+      clear,
+    }),
+    [
+      records,
+      totalDownload,
+      totalUpload,
+      isLoading,
+      availableDates,
+      getStatsBySelection,
+      clearBySelection,
+      refresh,
+      clear,
+    ],
   )
 
   return <DailyTrafficContext value={value}>{children}</DailyTrafficContext>

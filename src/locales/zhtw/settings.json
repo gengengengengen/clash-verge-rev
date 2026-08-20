@@ -429,6 +429,7 @@
         "update": "更新"
       },
       "messages": {
+        "customizedBuild": "本應用基於官方版本定製，請聯繫作者同步官方新版",
         "portableError": "可攜式版不支援應用程式內更新，請手動下載替換",
         "breakChangeError": "此版本為重大更新，不支援應用程式內更新，請解除安裝後手動下載安裝"
       }
