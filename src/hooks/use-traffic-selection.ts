@@ -5,7 +5,7 @@ import type {
   DailyTrafficSelection,
 } from '@/providers/daily-traffic-context'
 
-export type RangeShortcut = 'week' | 'month' | 'custom'
+type RangeShortcut = 'week' | 'month' | 'custom'
 
 const getDateKey = (date = new Date()) => {
   const mm = String(date.getMonth() + 1).padStart(2, '0')
