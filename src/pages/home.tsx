@@ -40,26 +40,37 @@ import { useProfiles } from '@/hooks/use-profiles'
 import { useVerge } from '@/hooks/use-verge'
 import { entry_lightweight_mode, openWebUrl } from '@/services/cmds'
 
-const LazyTestCard = lazy(() =>
+const preloadTestCard = () =>
   import('@/components/home/test-card').then((module) => ({
     default: module.TestCard,
-  })),
-)
-const LazyIpInfoCard = lazy(() =>
+  }))
+const preloadIpInfoCard = () =>
   import('@/components/home/ip-info-card').then((module) => ({
     default: module.IpInfoCard,
-  })),
-)
-const LazyClashInfoCard = lazy(() =>
+  }))
+const preloadClashInfoCard = () =>
   import('@/components/home/clash-info-card').then((module) => ({
     default: module.ClashInfoCard,
-  })),
-)
-const LazySystemInfoCard = lazy(() =>
+  }))
+const preloadSystemInfoCard = () =>
   import('@/components/home/system-info-card').then((module) => ({
     default: module.SystemInfoCard,
-  })),
-)
+  }))
+
+const LazyTestCard = lazy(preloadTestCard)
+const LazyIpInfoCard = lazy(preloadIpInfoCard)
+const LazyClashInfoCard = lazy(preloadClashInfoCard)
+const LazySystemInfoCard = lazy(preloadSystemInfoCard)
+
+// Used by bootstrap to initiate optional card imports without blocking render.
+// eslint-disable-next-line react-refresh/only-export-components
+export const preloadHomePageCards = () =>
+  Promise.all([
+    preloadTestCard().catch(() => {}),
+    preloadIpInfoCard().catch(() => {}),
+    preloadClashInfoCard().catch(() => {}),
+    preloadSystemInfoCard().catch(() => {}),
+  ])
 
 // 定义首页卡片设置接口
 interface HomeCardsSettings {
@@ -77,12 +88,18 @@ interface HomeCardsSettings {
   [key: string]: boolean
 }
 
-// 首页设置对话框组件接口
-interface HomeSettingsDialogProps {
-  open: boolean
-  onClose: () => void
-  homeCards: HomeCardsSettings
-  onSave: (cards: HomeCardsSettings) => void
+const DEFAULT_HOME_CARDS: HomeCardsSettings = {
+  info: false,
+  profile: true,
+  proxy: true,
+  network: true,
+  mode: true,
+  traffic: true,
+  dailyTraffic: true,
+  clashinfo: true,
+  systeminfo: true,
+  test: true,
+  ip: true,
 }
 
 const serializeCardFlags = (cards: HomeCardsSettings) =>
@@ -91,12 +108,16 @@ const serializeCardFlags = (cards: HomeCardsSettings) =>
     .map((key) => `${key}:${cards[key] ? 1 : 0}`)
     .join('|')
 
+// 首页设置对话框组件接口
+interface HomeSettingsDialogProps {
+  onClose: () => void
+  homeCards: HomeCardsSettings
+}
+
 // 首页设置对话框组件
 const HomeSettingsDialog = ({
-  open,
   onClose,
   homeCards,
-  onSave,
 }: HomeSettingsDialogProps) => {
   const { t } = useTranslation()
   const [cards, setCards] = useState<HomeCardsSettings>(homeCards)
@@ -111,12 +132,11 @@ const HomeSettingsDialog = ({
 
   const handleSave = async () => {
     await patchVerge({ home_cards: cards })
-    onSave(cards)
     onClose()
   }
 
   return (
-    <Dialog open={open} onClose={onClose} maxWidth="xs" fullWidth>
+    <Dialog open onClose={onClose} maxWidth="xs" fullWidth>
       <DialogTitle>{t('home.page.settings.title')}</DialogTitle>
       <DialogContent>
         <FormGroup>
@@ -164,6 +184,15 @@ const HomeSettingsDialog = ({
               />
             }
             label={t('home.page.settings.cards.traffic')}
+          />
+          <FormControlLabel
+            control={
+              <Checkbox
+                checked={cards.dailyTraffic || false}
+                onChange={() => handleToggle('dailyTraffic')}
+              />
+            }
+            label={t('home.components.dailyTraffic.title')}
           />
           <FormControlLabel
             control={
@@ -221,52 +250,10 @@ const HomePage = () => {
 
   // 设置弹窗的状态
   const [settingsOpen, setSettingsOpen] = useState(false)
-  const [localHomeCards, setLocalHomeCards] = useState<{
-    value: HomeCardsSettings
-    baseSignature: string
-  } | null>(null)
 
   // 卡片显示状态
-  const defaultCards = useMemo<HomeCardsSettings>(
-    () => ({
-      info: false,
-      profile: true,
-      proxy: true,
-      network: true,
-      mode: true,
-      traffic: true,
-      dailyTraffic: true,
-      clashinfo: true,
-      systeminfo: true,
-      test: true,
-      ip: true,
-    }),
-    [],
-  )
-
-  const vergeHomeCards = useMemo<HomeCardsSettings | null>(
-    () => (verge?.home_cards as HomeCardsSettings | undefined) ?? null,
-    [verge],
-  )
-
-  const remoteHomeCards = useMemo<HomeCardsSettings>(
-    () => vergeHomeCards ?? defaultCards,
-    [defaultCards, vergeHomeCards],
-  )
-
-  const remoteSignature = useMemo(
-    () => serializeCardFlags(remoteHomeCards),
-    [remoteHomeCards],
-  )
-
-  const pendingLocalCards = useMemo<HomeCardsSettings | null>(() => {
-    if (!localHomeCards) return null
-    return localHomeCards.baseSignature === remoteSignature
-      ? localHomeCards.value
-      : null
-  }, [localHomeCards, remoteSignature])
-
-  const effectiveHomeCards = pendingLocalCards ?? remoteHomeCards
+  const homeCards =
+    (verge?.home_cards as HomeCardsSettings | undefined) ?? DEFAULT_HOME_CARDS
 
   // 文档链接函数
   const toGithubDoc = useLockFn(() => {
@@ -280,7 +267,7 @@ const HomePage = () => {
 
   const renderCard = useCallback(
     (cardKey: string, component: React.ReactNode, size: number = 6) => {
-      if (!effectiveHomeCards[cardKey]) return null
+      if (!homeCards[cardKey]) return null
 
       return (
         <Grid size={size} key={cardKey}>
@@ -288,7 +275,7 @@ const HomePage = () => {
         </Grid>
       )
     },
-    [effectiveHomeCards],
+    [homeCards],
   )
 
   const criticalCards = useMemo(
@@ -313,7 +300,6 @@ const HomePage = () => {
         >
           <DailyTrafficCard />
         </EnhancedCard>,
-        6,
       ),
       renderCard(
         'profile',
@@ -322,36 +308,9 @@ const HomePage = () => {
       renderCard('proxy', <CurrentProxyCard />),
       renderCard('network', <NetworkSettingsCard />),
       renderCard('mode', <ClashModeEnhancedCard />),
-      renderCard(
-        'test',
-        <Suspense fallback={<Skeleton variant="rectangular" height={200} />}>
-          <LazyTestCard />
-        </Suspense>,
-      ),
     ],
-    [current, mutateProfiles, renderCard, t, navigate],
+    [current, mutateProfiles, navigate, renderCard, t],
   )
-
-  // 新增：保存设置时用requestIdleCallback/setTimeout
-  const handleSaveSettings = (newCards: HomeCardsSettings) => {
-    if (window.requestIdleCallback) {
-      window.requestIdleCallback(() =>
-        setLocalHomeCards({
-          value: newCards,
-          baseSignature: remoteSignature,
-        }),
-      )
-    } else {
-      setTimeout(
-        () =>
-          setLocalHomeCards({
-            value: newCards,
-            baseSignature: remoteSignature,
-          }),
-        0,
-      )
-    }
-  }
 
   const nonCriticalCards = useMemo(
     () => [
@@ -365,6 +324,12 @@ const HomePage = () => {
           <EnhancedTrafficStats />
         </EnhancedCard>,
         12,
+      ),
+      renderCard(
+        'test',
+        <Suspense fallback={<Skeleton variant="rectangular" height={200} />}>
+          <LazyTestCard />
+        </Suspense>,
       ),
       renderCard(
         'ip',
@@ -386,10 +351,6 @@ const HomePage = () => {
       ),
     ],
     [t, renderCard],
-  )
-  const dialogKey = useMemo(
-    () => `${serializeCardFlags(effectiveHomeCards)}:${settingsOpen ? 1 : 0}`,
-    [effectiveHomeCards, settingsOpen],
   )
   return (
     <BasePage
@@ -426,13 +387,13 @@ const HomePage = () => {
       </Grid>
 
       {/* 首页设置弹窗 */}
-      <HomeSettingsDialog
-        key={dialogKey}
-        open={settingsOpen}
-        onClose={() => setSettingsOpen(false)}
-        homeCards={effectiveHomeCards}
-        onSave={handleSaveSettings}
-      />
+      {settingsOpen && (
+        <HomeSettingsDialog
+          key={serializeCardFlags(homeCards)}
+          onClose={() => setSettingsOpen(false)}
+          homeCards={homeCards}
+        />
+      )}
     </BasePage>
   )
 }

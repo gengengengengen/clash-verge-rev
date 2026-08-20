@@ -8,15 +8,10 @@
     "totalUpload": "總上傳",
     "scopeLabel": "Scope",
     "coverage": "Coverage",
-    "coverageStart": "Start Date",
-    "coverageEnd": "End Date",
     "rangeStart": "Range Start",
     "rangeEnd": "Range End",
     "singleDate": "Date",
-    "weekPicker": "Week",
-    "monthPicker": "Month",
     "noDateRange": "No history data",
-    "totalHosts": "目的地數",
     "emptyText": "暫無流量資料，請確保 Clash 核心正在運行",
     "clear": "清空",
     "scope": {
@@ -31,10 +26,8 @@
     },
     "navigator": {
       "previousWeek": "Previous Week",
-      "currentWeek": "This Week",
       "nextWeek": "Next Week",
       "previousMonth": "Previous Month",
-      "currentMonth": "This Month",
       "nextMonth": "Next Month"
     },
     "columns": {

@@ -8,15 +8,10 @@
     "totalUpload": "总上传",
     "scopeLabel": "统计范围",
     "coverage": "统计日期",
-    "coverageStart": "起始日期",
-    "coverageEnd": "结束日期",
     "rangeStart": "开始日期",
     "rangeEnd": "结束日期",
     "singleDate": "统计日期",
-    "weekPicker": "统计周",
-    "monthPicker": "统计月",
     "noDateRange": "暂无历史数据",
-    "totalHosts": "目的地数",
     "emptyText": "暂无流量数据，请确保 Clash 核心正在运行",
     "clear": "清空",
     "scope": {
@@ -31,10 +26,8 @@
     },
     "navigator": {
       "previousWeek": "上一周",
-      "currentWeek": "本周",
       "nextWeek": "下一周",
       "previousMonth": "上个月",
-      "currentMonth": "本月",
       "nextMonth": "下个月"
     },
     "columns": {
